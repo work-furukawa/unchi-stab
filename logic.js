@@ -15,12 +15,22 @@
     hell: { label: 'HELL', speed: 310, interval: 0.75, speedRamp: 0.008, rateRamp: 0.009 },
   };
 
-  // 上から順
+  // 上から順。bonus はうんちの得点に足される
   const STICKS = [
-    { y: 160, points: 5 },
-    { y: 310, points: 3 },
-    { y: 460, points: 1 },
+    { y: 160, bonus: 3 },
+    { y: 310, bonus: 1 },
+    { y: 460, bonus: 0 },
   ];
+
+  // scale: 見た目の倍率  hitHalfHeight: 当たり判定の高さの半分(px)  weight: 出やすさ
+  // 小さいものは見た目より判定を甘くして、理不尽に外れないようにしている
+  const SIZES = {
+    big: { points: 1, scale: 1.5, hitHalfHeight: 32, weight: 10 },
+    normal: { points: 2, scale: 1, hitHalfHeight: 22, weight: 35 },
+    small: { points: 3, scale: 0.76, hitHalfHeight: 19, weight: 25 },
+    mini: { points: 5, scale: 0.57, hitHalfHeight: 16, weight: 18 },
+    micro: { points: 10, scale: 0.42, hitHalfHeight: 14, weight: 12 },
+  };
 
   const STICK = {
     restX: 318, // 待機中の先端の位置
@@ -31,10 +41,20 @@
     retractMiss: 0.8, // 空振りは戻りが遅い（連打対策）
   };
 
-  const POOP = { startY: -30, minX: 64, maxX: 250, hitHalfHeight: 22, pierceDepth: 6 };
+  const POOP = { startY: -36, minX: 64, maxX: 250, pierceDepth: 6 };
 
   const speedAt = (d, t) => d.speed * (1 + d.speedRamp * t);
   const intervalAt = (d, t) => d.interval / (1 + d.rateRamp * t);
+
+  function pickSize(rng) {
+    const entries = Object.entries(SIZES);
+    let rest = rng() * entries.reduce((sum, [, s]) => sum + s.weight, 0);
+    for (const [key, s] of entries) {
+      rest -= s.weight;
+      if (rest < 0) return key;
+    }
+    return 'normal';
+  }
 
   function createGame(key, rng = Math.random) {
     return {
@@ -90,14 +110,16 @@
     const stick = game.sticks[index];
     if (stick.phase !== 'extend' && stick.phase !== 'hold') return;
     game.poops = game.poops.filter((p) => {
+      const size = SIZES[p.size];
       const hit =
-        stick.tipX <= p.x - POOP.pierceDepth && Math.abs(p.y - stick.y) <= POOP.hitHalfHeight;
+        stick.tipX <= p.x - POOP.pierceDepth && Math.abs(p.y - stick.y) <= size.hitHalfHeight;
       if (!hit) return true;
       p.y = stick.y;
       stick.stuck.push(p);
-      game.score += stick.points;
+      const points = size.points + stick.bonus;
+      game.score += points;
       game.hits[index] += 1;
-      game.events.push({ type: 'hit', x: p.x, y: p.y, index, points: stick.points });
+      game.events.push({ type: 'hit', x: p.x, y: p.y, size: p.size, index, points });
       return false;
     });
   }
@@ -110,7 +132,7 @@
     game.nextSpawn -= dt;
     if (game.nextSpawn <= 0) {
       const x = POOP.minX + (POOP.maxX - POOP.minX) * game.rng();
-      game.poops.push({ x, y: POOP.startY });
+      game.poops.push({ x, y: POOP.startY, size: pickSize(game.rng) });
       game.nextSpawn += intervalAt(d, game.time) * (0.7 + 0.6 * game.rng());
     }
 
@@ -127,7 +149,7 @@
       if (p.y < WORLD.floorY) return true;
       if (game.lives > 0) {
         game.lives -= 1;
-        game.events.push({ type: 'drop', x: p.x });
+        game.events.push({ type: 'drop', x: p.x, size: p.size });
       }
       return false;
     });
@@ -135,8 +157,8 @@
   }
 
   const api = {
-    WORLD, MAX_LIVES, DIFFICULTIES, STICKS, STICK, POOP,
-    speedAt, intervalAt, createGame, thrust, step,
+    WORLD, MAX_LIVES, DIFFICULTIES, STICKS, SIZES, STICK, POOP,
+    speedAt, intervalAt, pickSize, createGame, thrust, step,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.UnchiLogic = api;
