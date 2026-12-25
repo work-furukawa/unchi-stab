@@ -1,0 +1,126 @@
+:root {
+  --ink: #3b2314;
+  --wall: #bfe0d8;
+  --paper: #fffaf0;
+  --five: #f2b91d;
+  --three: #ee7b5b;
+  --one: #5b93c7;
+  --hud: 56px;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { height: 100%; margin: 0; }
+body {
+  background: var(--wall);
+  color: var(--ink);
+  font-family: "Hiragino Maru Gothic ProN", "Zen Maru Gothic", "BIZ UDPGothic", "Meiryo", sans-serif;
+  font-weight: 700;
+  overflow: hidden;
+  overscroll-behavior: none;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+#app {
+  height: 100vh;
+  height: 100dvh;
+  padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+}
+#hud, #stage {
+  width: min(100vw, calc((100vh - var(--hud)) * 360 / 640));
+  width: min(100vw, calc((100dvh - var(--hud) - env(safe-area-inset-top) - env(safe-area-inset-bottom)) * 360 / 640));
+}
+#hud {
+  height: var(--hud);
+  flex: none;
+  padding: 0 14px;
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+}
+.stat { display: flex; align-items: baseline; gap: 6px; white-space: nowrap; }
+.stat.right { justify-content: flex-end; }
+.stat-label { font-size: 12px; }
+#score { font-size: 30px; font-variant-numeric: tabular-nums; }
+#best { font-size: 20px; font-variant-numeric: tabular-nums; }
+#lives { display: flex; gap: 5px; }
+.roll { width: 26px; height: 26px; transition: opacity .2s, transform .2s; }
+.roll.lost { opacity: .22; transform: scale(.8); }
+
+#stage {
+  aspect-ratio: 360 / 640;
+  flex: none;
+  position: relative;
+  overflow: hidden;
+  border-radius: 10px;
+  touch-action: none;
+}
+#canvas { display: block; width: 100%; height: 100%; cursor: pointer; }
+
+.overlay {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: safe center;
+  padding: 16px 28px;
+  text-align: center;
+  background: rgb(255 250 240 / .9);
+  overflow-y: auto;
+  touch-action: pan-y;
+}
+h1 { margin: 0 0 10px; font-size: 44px; line-height: 1.1; white-space: nowrap; }
+h2 { margin: 0 0 12px; font-size: 28px; }
+.lead { margin: 0 0 22px; font-size: 15px; line-height: 1.7; }
+.hint { margin: 18px 0 0; font-size: 12px; line-height: 1.7; }
+@media (pointer: coarse) { .pc { display: none; } }
+
+button {
+  font: inherit;
+  color: var(--ink);
+  border: 3px solid var(--ink);
+  border-radius: 14px;
+  min-height: 48px;
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: transform .08s;
+}
+button:active { transform: translateY(2px); }
+button:focus-visible { outline: 3px solid var(--one); outline-offset: 3px; }
+#levels { width: 100%; max-width: 270px; display: grid; gap: 9px; }
+.level {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 16px;
+  font-size: 18px;
+}
+.level small { font-size: 13px; }
+.level[data-level="easy"] { background: #d9ecc3; }
+.level[data-level="normal"] { background: #fbe39a; }
+.level[data-level="hard"] { background: #f9bf7c; }
+.level[data-level="super"] { background: #f3937a; }
+.level[data-level="hell"] { background: var(--ink); color: var(--paper); }
+
+.primary, .secondary { width: 100%; max-width: 230px; font-size: 18px; }
+.primary { background: var(--five); }
+.secondary { margin-top: 10px; background: var(--paper); font-size: 15px; }
+#result-level { margin: 0; font-size: 16px; }
+#result-screen h2 { margin: 0; font-size: 76px; line-height: 1.15; }
+#result-screen h2 small { font-size: 24px; margin-left: 4px; }
+#result-best { margin: 0 0 16px; font-size: 16px; }
+#result-best.new { padding: 4px 16px; border-radius: 8px; background: var(--five); }
+#result-hits { list-style: none; margin: 0 0 24px; padding: 0; display: flex; gap: 14px; font-size: 14px; }
+#result-hits b { display: block; font-size: 22px; }
+
+@media (max-width: 350px), (max-height: 620px) {
+  .overlay { padding: 12px 10px; }
+  h1 { font-size: 34px; margin-bottom: 6px; }
+  .lead { font-size: 13px; margin-bottom: 12px; }
+  .hint { font-size: 11px; margin-top: 12px; }
+}
