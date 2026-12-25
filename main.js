@@ -2,18 +2,18 @@
   'use strict';
 
   const L = globalThis.UnchiLogic;
+  const { INK, FONT, CATALOG, normalize } = globalThis.UnchiSkins;
   const { width: W, height: H, floorY } = L.WORLD;
   const $ = (id) => document.getElementById(id);
   const canvas = $('canvas');
   const ctx = canvas.getContext('2d');
-  const INK = '#3b2314';
   const STICK_COLORS = ['#f2b91d', '#ee7b5b', '#5b93c7'];
   const STICK_NAMES = ['上の棒', '真ん中の棒', '下の棒'];
   const FIXED_DT = 1 / 120;
   const RESULT_DELAY = 0.7; // 最後の1個が落ちたのを見せてから結果を出す
   const calmMotion = matchMedia('(prefers-reduced-motion: reduce)');
 
-  let mode = 'title'; // title | playing | paused | ending | result
+  let mode = 'title'; // title | settings | playing | paused | ending | result
   let level = 'easy';
   let game = null;
   let effects = [];
@@ -22,22 +22,34 @@
   let last = 0;
   let accumulator = 0;
 
-  // --- 自己ベスト（保存できない環境では、開いている間だけ覚える） ---
+  // --- 保存（保存できない環境では、開いている間だけ覚える） ---
   const memory = {};
-  const bestKey = (key) => `unchi-stab:best:${key}`;
-  function getBest(key) {
+  function load(name) {
     try {
-      return Number(localStorage.getItem(bestKey(key))) || memory[key] || 0;
+      return localStorage.getItem(`unchi-stab:${name}`) ?? memory[name];
     } catch {
-      return memory[key] || 0;
+      return memory[name];
     }
   }
-  function setBest(key, score) {
-    memory[key] = score;
+  function save(name, value) {
+    memory[name] = value;
     try {
-      localStorage.setItem(bestKey(key), String(score));
+      localStorage.setItem(`unchi-stab:${name}`, value);
     } catch { /* プライベートモードなど */ }
   }
+
+  const getBest = (key) => Number(load(`best:${key}`)) || 0;
+  const setBest = (key, score) => save(`best:${key}`, String(score));
+
+  function loadSkins() {
+    try {
+      return normalize(JSON.parse(load('skins') ?? 'null'));
+    } catch {
+      return normalize(null);
+    }
+  }
+  const skins = loadSkins(); // { background, stick, poop }
+  const skin = (group) => CATALOG[group].items[skins[group]];
 
   // --- 画面 ---
   const ROLL = `<svg class="roll" viewBox="0 0 26 26" aria-hidden="true">
@@ -49,6 +61,7 @@
   function show(next) {
     mode = next;
     $('title-screen').hidden = next !== 'title';
+    $('settings-screen').hidden = next !== 'settings';
     $('pause-screen').hidden = next !== 'paused';
     $('result-screen').hidden = next !== 'result';
   }
@@ -100,6 +113,60 @@
     show('result');
   }
 
+  // --- 設定 ---
+  $('skin-groups').innerHTML = Object.entries(CATALOG)
+    .map(([group, { label, items }]) => `<fieldset data-group="${group}"><legend>${label}</legend>${
+      Object.entries(items)
+        .map(([key, item]) => `<label class="skin"><input type="radio" name="${group}" value="${key}"${
+          skins[group] === key ? ' checked' : ''}><canvas></canvas><span>${item.label}</span></label>`)
+        .join('')
+    }</fieldset>`)
+    .join('');
+
+  // 見本。width は見本の横幅に収めるゲーム内の長さ
+  const THUMBNAILS = {
+    background: { width: W, draw: (c, item) => item.draw(c, W, H, floorY) },
+    stick: { width: 84, draw: (c, item) => item.draw(c, 8, 30, 130) },
+    poop: {
+      width: 96,
+      draw: (c, item) => {
+        c.translate(48, 37);
+        item.draw(c, { line: (w) => w, stabbed: false, time: 0 });
+      },
+    },
+  };
+
+  function drawThumbnails() {
+    for (const input of $('skin-groups').querySelectorAll('input')) {
+      const thumb = input.nextElementSibling;
+      const { width, draw: drawItem } = THUMBNAILS[input.name];
+      const ratio = pixelRatio();
+      thumb.width = Math.round(thumb.clientWidth * ratio);
+      thumb.height = Math.round(thumb.clientHeight * ratio);
+      const c = thumb.getContext('2d');
+      c.scale(thumb.width / width, thumb.width / width);
+      drawItem(c, CATALOG[input.name].items[input.value]);
+    }
+  }
+
+  function applyBackground() {
+    const { page } = skin('background');
+    document.documentElement.style.setProperty('--wall', page);
+    document.querySelector('meta[name="theme-color"]').content = page;
+    renderBackdrop();
+  }
+
+  $('skin-groups').addEventListener('change', (e) => {
+    skins[e.target.name] = e.target.value;
+    save('skins', JSON.stringify(skins));
+    if (e.target.name === 'background') applyBackground();
+  });
+  $('open-settings').addEventListener('click', () => {
+    show('settings');
+    drawThumbnails();
+  });
+  $('close-settings').addEventListener('click', showTitle);
+
   // --- 入力 ---
   function poke(index) {
     if (mode === 'playing') L.thrust(game, index);
@@ -124,6 +191,7 @@
     else if (e.key === 'Escape') {
       if (mode === 'playing') show('paused');
       else if (mode === 'paused') show('playing');
+      else if (mode === 'settings') showTitle();
     }
   });
 
@@ -170,111 +238,60 @@
   }
 
   // --- 描画 ---
-  function drawRoom() {
-    ctx.fillStyle = '#cfe9e2';
-    ctx.fillRect(-20, -20, W + 40, H + 40);
-    ctx.strokeStyle = '#b9dad2';
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    for (let x = 0; x <= W; x += 60) { ctx.moveTo(x, -20); ctx.lineTo(x, floorY); }
-    for (let y = 50; y < floorY; y += 60) { ctx.moveTo(-20, y); ctx.lineTo(W + 20, y); }
-    ctx.stroke();
-    ctx.fillStyle = '#8fb4b0';
-    ctx.fillRect(-20, floorY, W + 40, H - floorY + 20);
-    ctx.fillStyle = '#769c98';
-    ctx.fillRect(-20, floorY, W + 40, 6);
+  const pixelRatio = () => Math.min(devicePixelRatio || 1, 3);
+
+  // 背景は動かないので、一度だけ描いて使い回す（画面の揺れぶん、左右に余白を持つ）
+  const MARGIN = 20;
+  const backdrop = document.createElement('canvas');
+  function renderBackdrop() {
+    const scale = canvas.width / W;
+    backdrop.width = Math.ceil((W + MARGIN * 2) * scale);
+    backdrop.height = canvas.height;
+    const c = backdrop.getContext('2d');
+    c.setTransform(scale, 0, 0, scale, MARGIN * scale, 0);
+    skin('background').draw(c, W, H, floorY);
   }
 
   function drawPoop({ x, y, size }, stabbed) {
     const { scale } = L.SIZES[size];
-    // 縮小しても輪郭が消えないよう、線は倍率ほどには細くしない
-    const line = (w) => w / Math.sqrt(scale);
     ctx.save();
     ctx.translate(x, y);
     ctx.scale(scale, scale);
-    ctx.lineWidth = line(2.5);
-    ctx.lineJoin = 'round';
-    ctx.strokeStyle = INK;
-    ctx.fillStyle = '#8a5429';
-    // 下の段から順に重ねる
-    for (const [cy, rx, ry] of [[12, 23, 10], [0, 17, 9]]) {
-      ctx.beginPath();
-      ctx.ellipse(0, cy, rx, ry, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-    }
-    ctx.beginPath();
-    ctx.moveTo(-11, -9);
-    ctx.quadraticCurveTo(-9, -17, 3, -24);
-    ctx.quadraticCurveTo(3, -17, 9, -14);
-    ctx.quadraticCurveTo(15, -4, 0, -4);
-    ctx.quadraticCurveTo(-12, -4, -11, -9);
-    ctx.fill();
-    ctx.stroke();
-
-    if (stabbed) {
-      ctx.beginPath();
-      for (const ex of [-8, 8]) {
-        ctx.moveTo(ex - 3.5, -4.5); ctx.lineTo(ex + 3.5, 2.5);
-        ctx.moveTo(ex + 3.5, -4.5); ctx.lineTo(ex - 3.5, 2.5);
-      }
-      ctx.stroke();
-    } else {
-      for (const ex of [-7, 7]) {
-        ctx.fillStyle = '#fff';
-        ctx.beginPath(); ctx.arc(ex, 0, 5, 0, Math.PI * 2); ctx.fill();
-        ctx.fillStyle = INK;
-        ctx.beginPath(); ctx.arc(ex, 1.5, 2.4, 0, Math.PI * 2); ctx.fill();
-      }
-    }
-    ctx.lineWidth = line(2);
-    ctx.beginPath();
-    if (stabbed) ctx.ellipse(0, 13, 3.5, 4, 0, 0, Math.PI * 2);
-    else ctx.arc(0, 9, 5, 0.15 * Math.PI, 0.85 * Math.PI);
-    ctx.stroke();
+    skin('poop').draw(ctx, {
+      // 縮小しても輪郭が消えないよう、線は倍率ほどには細くしない
+      line: (w) => w / Math.sqrt(scale),
+      stabbed,
+      time: calmMotion.matches ? 0 : last / 1000,
+    });
     ctx.restore();
   }
 
   function drawStick(stick, index) {
     const { y, tipX } = stick;
-    ctx.lineWidth = 2.5;
-    ctx.lineJoin = 'round';
-    ctx.strokeStyle = INK;
-    ctx.fillStyle = '#e3b778';
-    ctx.beginPath();
-    ctx.moveTo(tipX, y);
-    ctx.lineTo(tipX + 20, y - 6);
-    ctx.lineTo(W + 30, y - 6);
-    ctx.lineTo(W + 30, y + 6);
-    ctx.lineTo(tipX + 20, y + 6);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
-    for (const p of stick.stuck) drawPoop(p, true);
+    const { draw: drawShape } = skin('stick');
+    drawShape(ctx, tipX, y, W + 30);
     if (stick.stuck.length) {
-      // 突き抜けた先端を手前に描く
+      for (const p of stick.stuck) drawPoop(p, true);
+      // 突き抜けた先端だけを、うんちの手前にもう一度描く
       const front = Math.min(...stick.stuck.map((p) => p.x - 18 * L.SIZES[p.size].scale));
-      if (front > tipX + 20) {
-        ctx.fillStyle = '#e3b778';
-        ctx.beginPath();
-        ctx.moveTo(front, y - 6);
-        ctx.lineTo(tipX + 20, y - 6);
-        ctx.lineTo(tipX, y);
-        ctx.lineTo(tipX + 20, y + 6);
-        ctx.lineTo(front, y + 6);
-        ctx.fill();
-        ctx.stroke();
-      }
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(-MARGIN, y - 40, front + MARGIN, 80);
+      ctx.clip();
+      drawShape(ctx, tipX, y, W + 30);
+      ctx.restore();
     }
 
     // 得点の札
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 2.5;
     ctx.fillStyle = STICK_COLORS[index];
     ctx.beginPath();
     ctx.roundRect(W - 34, y - 48, 44, 32, 8);
     ctx.fill();
     ctx.stroke();
     ctx.fillStyle = INK;
-    ctx.font = '700 20px "Hiragino Maru Gothic ProN", "BIZ UDPGothic", sans-serif';
+    ctx.font = `700 20px ${FONT}`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText(`+${stick.bonus}`, W - 16, y - 31);
@@ -282,7 +299,7 @@
 
   function drawSplat(fx) {
     ctx.globalAlpha = Math.min(1, (2 - fx.age) / 0.6);
-    ctx.fillStyle = '#8a5429';
+    ctx.fillStyle = skin('poop').splat;
     ctx.strokeStyle = INK;
     ctx.lineWidth = 2.5;
     ctx.beginPath();
@@ -295,7 +312,7 @@
 
   function drawPoints(fx) {
     ctx.globalAlpha = 1 - fx.age / 0.7;
-    ctx.font = '700 30px "Hiragino Maru Gothic ProN", "BIZ UDPGothic", sans-serif';
+    ctx.font = `700 30px ${FONT}`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.lineWidth = 6;
@@ -313,8 +330,9 @@
   function draw() {
     const scale = canvas.width / W;
     const dx = shake > 0 && !calmMotion.matches ? Math.sin(shake * 90) * shake * 24 : 0;
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.drawImage(backdrop, Math.round((dx - MARGIN) * scale), 0);
     ctx.setTransform(scale, 0, 0, scale, dx * scale, 0);
-    drawRoom();
     for (const fx of effects) if (fx.type === 'drop') drawSplat(fx);
     if (game) for (const p of game.poops) drawPoop(p, false);
     (game ? game.sticks : idleSticks).forEach(drawStick);
@@ -322,11 +340,14 @@
   }
 
   function resize() {
-    const ratio = Math.min(devicePixelRatio || 1, 3);
+    const ratio = pixelRatio();
     canvas.width = Math.round(canvas.clientWidth * ratio);
     canvas.height = Math.round(canvas.clientHeight * ratio);
+    renderBackdrop();
     draw();
+    if (mode === 'settings') drawThumbnails();
   }
+  applyBackground();
   new ResizeObserver(resize).observe(canvas);
 
   function frame(now) {
