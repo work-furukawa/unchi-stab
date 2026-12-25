@@ -1,0 +1,72 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const L = require('../logic.js');
+
+const DT = 1 / 120;
+const run = (g, sec) => { for (let i = 0; i < Math.round(sec / DT); i++) L.step(g, DT); };
+// 新しいうんちが出ない状態で、指定位置に1個だけ置く
+const withPoop = (y, x = 150) => {
+  const g = L.createGame('easy', () => 0.5);
+  g.nextSpawn = Infinity;
+  if (y !== undefined) g.poops.push({ x, y });
+  return g;
+};
+
+test('上から 5・3・1 点', () => {
+  [5, 3, 1].forEach((points, i) => {
+    const g = withPoop(L.STICKS[i].y - 8);
+    L.thrust(g, i);
+    run(g, 0.15);
+    assert.equal(g.score, points);
+    assert.equal(g.poops.length, 0);
+    assert.equal(g.hits[i], 1);
+  });
+});
+
+test('タイミングが外れると刺さらない', () => {
+  const g = withPoop(L.STICKS[0].y - 80);
+  L.thrust(g, 0);
+  run(g, 0.2);
+  assert.equal(g.score, 0);
+  assert.equal(g.poops.length, 1);
+});
+
+test('空振りした棒は、刺さった棒より戻りが遅く、戻るまで出せない', () => {
+  const hit = withPoop(L.STICKS[0].y - 8);
+  const miss = withPoop();
+  L.thrust(hit, 0);
+  L.thrust(miss, 0);
+  run(hit, 0.4);
+  run(miss, 0.4);
+  assert.equal(L.thrust(hit, 0), true);
+  assert.equal(L.thrust(miss, 0), false);
+  assert.equal(L.thrust(miss, 1), true);
+  run(miss, 0.7);
+  assert.equal(L.thrust(miss, 0), true);
+});
+
+test('3個落とすと終了し、以後は操作できない', () => {
+  const g = withPoop();
+  for (let n = 1; n <= 3; n++) {
+    assert.equal(g.over, false);
+    g.poops.push({ x: 100, y: L.WORLD.floorY - 1 });
+    run(g, 0.05);
+    assert.equal(g.lives, 3 - n);
+  }
+  assert.equal(g.over, true);
+  assert.equal(L.thrust(g, 0), false);
+});
+
+test('時間とともに速く・多くなり、難易度順に厳しい', () => {
+  const ds = ['easy', 'normal', 'hard', 'super', 'hell'].map((k) => L.DIFFICULTIES[k]);
+  for (const d of ds) {
+    assert.ok(L.speedAt(d, 60) > L.speedAt(d, 0));
+    assert.ok(L.intervalAt(d, 60) < L.intervalAt(d, 0));
+  }
+  for (const t of [0, 60, 120]) {
+    for (let i = 1; i < ds.length; i++) {
+      assert.ok(L.speedAt(ds[i], t) > L.speedAt(ds[i - 1], t));
+      assert.ok(L.intervalAt(ds[i], t) < L.intervalAt(ds[i - 1], t));
+    }
+  }
+});
