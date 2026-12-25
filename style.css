@@ -147,12 +147,43 @@ legend { padding: 6px 0 4px; font-size: 14px; }
 .skin input:checked ~ span { background: var(--ink); color: var(--paper); margin-top: 3px; padding: 1px 0; }
 .skin input:focus-visible + canvas { outline: 3px solid var(--one); outline-offset: 3px; }
 
+#sound-settings {
+  width: 100%;
+  max-width: 340px;
+  margin-bottom: 14px;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.switch {
+  position: relative;
+  min-height: 44px;
+  padding: 0 10px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border: 2px solid #cdbfae;
+  border-radius: 10px;
+  background: #fff;
+  font-size: 14px;
+  cursor: pointer;
+}
+.switch input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: pointer; }
+.switch span { width: 46px; padding: 3px 0; border-radius: 8px; background: #e6ddd0; font-size: 13px; }
+.switch span::before { content: "OFF"; }
+.switch input:checked ~ span { background: var(--ink); color: var(--paper); }
+.switch input:checked ~ span::before { content: "ON"; }
+.switch:has(input:focus-visible) { outline: 3px solid var(--one); outline-offset: 2px; }
+
 @media (max-width: 350px), (max-height: 620px) {
   .overlay { padding: 12px 10px; }
   h1 { font-size: 34px; margin-bottom: 6px; }
   .lead { font-size: 13px; margin-bottom: 12px; }
   .hint { font-size: 11px; margin-top: 8px; }
   .skin { font-size: 10px; }
+  [data-group="background"] canvas { aspect-ratio: 9 / 13; }
+  #settings-screen h2 { font-size: 20px; margin: 0; }
+  #skin-groups, #sound-settings { margin-bottom: 8px; }
   .level { min-height: 42px; }
   #title-screen .secondary { min-height: 42px; }
 }

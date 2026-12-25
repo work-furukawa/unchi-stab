@@ -2,7 +2,8 @@
   'use strict';
 
   const L = globalThis.UnchiLogic;
-  const { INK, FONT, CATALOG, normalize } = globalThis.UnchiSkins;
+  const { INK, FONT, CATALOG, normalize: normalizeSkins } = globalThis.UnchiSkins;
+  const { createSound, normalize: normalizeSound } = globalThis.UnchiSound;
   const { width: W, height: H, floorY } = L.WORLD;
   const $ = (id) => document.getElementById(id);
   const canvas = $('canvas');
@@ -41,15 +42,17 @@
   const getBest = (key) => Number(load(`best:${key}`)) || 0;
   const setBest = (key, score) => save(`best:${key}`, String(score));
 
-  function loadSkins() {
+  function loadJson(name) {
     try {
-      return normalize(JSON.parse(load('skins') ?? 'null'));
+      return JSON.parse(load(name) ?? 'null');
     } catch {
-      return normalize(null);
+      return null;
     }
   }
-  const skins = loadSkins(); // { background, stick, poop }
+  const skins = normalizeSkins(loadJson('skins')); // { background, stick, poop }
   const skin = (group) => CATALOG[group].items[skins[group]];
+  const soundOn = normalizeSound(loadJson('sound')); // { sfx, bgm }
+  const sound = createSound(soundOn);
 
   // --- 画面 ---
   const ROLL = `<svg class="roll" viewBox="0 0 26 26" aria-hidden="true">
@@ -60,6 +63,8 @@
 
   function show(next) {
     mode = next;
+    if (next === 'playing') sound.startBgm();
+    else sound.stopBgm();
     $('title-screen').hidden = next !== 'title';
     $('settings-screen').hidden = next !== 'settings';
     $('pause-screen').hidden = next !== 'paused';
@@ -95,6 +100,7 @@
     shake = 0;
     accumulator = 0;
     updateHud();
+    sound.startBgm({ restart: true });
     show('playing');
   }
 
@@ -161,6 +167,22 @@
     save('skins', JSON.stringify(skins));
     if (e.target.name === 'background') applyBackground();
   });
+  for (const input of $('sound-settings').querySelectorAll('input')) {
+    input.checked = soundOn[input.name];
+    input.addEventListener('change', () => {
+      soundOn[input.name] = input.checked;
+      save('sound', JSON.stringify(soundOn));
+      sound.unlock();
+      // ON にしたら、その場で試し聴きできるようにする（BGM は設定を閉じると止まる）
+      if (input.name === 'bgm') {
+        if (input.checked) sound.startBgm({ restart: true });
+        else sound.stopBgm();
+      } else {
+        sound.hit('normal');
+      }
+    });
+  }
+
   $('open-settings').addEventListener('click', () => {
     show('settings');
     drawThumbnails();
@@ -168,6 +190,11 @@
   $('close-settings').addEventListener('click', showTitle);
 
   // --- 入力 ---
+  // 着信などで音が止められても、次の操作で復帰させる
+  for (const type of ['pointerdown', 'pointerup', 'keydown']) {
+    addEventListener(type, sound.unlock, { capture: true });
+  }
+
   function poke(index) {
     if (mode === 'playing') L.thrust(game, index);
   }
@@ -217,7 +244,12 @@
       if (game.events.length) {
         for (const ev of game.events) {
           effects.push({ ...ev, age: 0 });
-          if (ev.type === 'drop') shake = 0.25;
+          if (ev.type === 'drop') {
+            shake = 0.25;
+            sound.drop();
+          } else {
+            sound.hit(ev.size);
+          }
         }
         game.events = [];
         updateHud();
@@ -225,6 +257,7 @@
       if (game.over) {
         endTimer = RESULT_DELAY;
         mode = 'ending';
+        sound.stopBgm();
       }
     } else if (mode === 'ending') {
       endTimer -= dt;
