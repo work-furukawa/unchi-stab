@@ -4,7 +4,9 @@
 
 ## 遊び方
 
-`index.html` をブラウザで開くだけ（ビルド・インストール不要）。
+https://work-furukawa.github.io/unchi-stab/ を開く。
+
+手元で動かすときは `index.html` をブラウザで開くだけ（ビルド・インストール不要）。
 
 - タップ／クリックした高さに一番近い棒が飛び出す。キーボードは上から `1` `2` `3`、`Esc` で一時停止
 - うんちは5段階の大きさがあり、小さいほど高得点（big 1点・normal 2点・small 3点・mini 5点・micro 10点）
@@ -21,3 +23,4 @@
 - `sound.js`: 効果音とBGM（音声ファイルは使わず Web Audio で合成）
 - `main.js`: 描画・入力・画面遷移
 - テスト: `node --test`
+- 公開: `main` にマージすると、テストのあと GitHub Pages に自動で配信される
