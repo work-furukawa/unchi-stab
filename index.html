@@ -22,13 +22,17 @@
       <h1>うんち刺し</h1>
       <p class="lead">落ちてくるうんちを、棒でひと突き。<br>3個落としたらおしまい。</p>
       <div id="levels"></div>
-      <button id="open-settings" class="secondary">設定（きせかえ）</button>
+      <button id="open-settings" class="secondary">設定（きせかえ・音）</button>
       <p class="hint">棒の近くをタップ<span class="pc">／キーボードは上から 1・2・3</span><br>空振りすると、棒の戻りが遅くなります<br>小さいほど高得点。上の棒は +3点、真ん中は +1点</p>
     </section>
 
     <section id="settings-screen" class="overlay" hidden>
       <h2>設定</h2>
       <div id="skin-groups"></div>
+      <div id="sound-settings">
+        <label class="switch"><input type="checkbox" role="switch" name="sfx">効果音<span></span></label>
+        <label class="switch"><input type="checkbox" role="switch" name="bgm">BGM<span></span></label>
+      </div>
       <button id="close-settings" class="primary">もどる</button>
     </section>
 
@@ -49,6 +53,7 @@
 </div>
 <script src="logic.js"></script>
 <script src="skins.js"></script>
+<script src="sound.js"></script>
 <script src="main.js"></script>
 </body>
 </html>
