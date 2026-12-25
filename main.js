@@ -8,6 +8,7 @@
   const ctx = canvas.getContext('2d');
   const INK = '#3b2314';
   const STICK_COLORS = ['#f2b91d', '#ee7b5b', '#5b93c7'];
+  const STICK_NAMES = ['上の棒', '真ん中の棒', '下の棒'];
   const FIXED_DT = 1 / 120;
   const RESULT_DELAY = 0.7; // 最後の1個が落ちたのを見せてから結果を出す
   const calmMotion = matchMedia('(prefers-reduced-motion: reduce)');
@@ -93,7 +94,7 @@
     $('result-best').textContent = isNew ? '自己ベスト更新！' : `自己ベスト ${best}点`;
     $('result-best').classList.toggle('new', isNew);
     $('result-hits').innerHTML = L.STICKS
-      .map((s, i) => `<li>${s.points}点の棒<b>${game.hits[i]}個</b></li>`)
+      .map((_, i) => `<li>${STICK_NAMES[i]}<b>${game.hits[i]}個</b></li>`)
       .join('');
     updateHud();
     show('result');
@@ -184,10 +185,14 @@
     ctx.fillRect(-20, floorY, W + 40, 6);
   }
 
-  function drawPoop(x, y, stabbed) {
+  function drawPoop({ x, y, size }, stabbed) {
+    const { scale } = L.SIZES[size];
+    // 縮小しても輪郭が消えないよう、線は倍率ほどには細くしない
+    const line = (w) => w / Math.sqrt(scale);
     ctx.save();
     ctx.translate(x, y);
-    ctx.lineWidth = 2.5;
+    ctx.scale(scale, scale);
+    ctx.lineWidth = line(2.5);
     ctx.lineJoin = 'round';
     ctx.strokeStyle = INK;
     ctx.fillStyle = '#8a5429';
@@ -208,7 +213,6 @@
     ctx.stroke();
 
     if (stabbed) {
-      ctx.lineWidth = 2.5;
       ctx.beginPath();
       for (const ex of [-8, 8]) {
         ctx.moveTo(ex - 3.5, -4.5); ctx.lineTo(ex + 3.5, 2.5);
@@ -223,7 +227,7 @@
         ctx.beginPath(); ctx.arc(ex, 1.5, 2.4, 0, Math.PI * 2); ctx.fill();
       }
     }
-    ctx.lineWidth = 2;
+    ctx.lineWidth = line(2);
     ctx.beginPath();
     if (stabbed) ctx.ellipse(0, 13, 3.5, 4, 0, 0, Math.PI * 2);
     else ctx.arc(0, 9, 5, 0.15 * Math.PI, 0.85 * Math.PI);
@@ -246,10 +250,10 @@
     ctx.closePath();
     ctx.fill();
     ctx.stroke();
-    for (const p of stick.stuck) drawPoop(p.x, p.y, true);
+    for (const p of stick.stuck) drawPoop(p, true);
     if (stick.stuck.length) {
       // 突き抜けた先端を手前に描く
-      const front = Math.min(...stick.stuck.map((p) => p.x)) - 18;
+      const front = Math.min(...stick.stuck.map((p) => p.x - 18 * L.SIZES[p.size].scale));
       if (front > tipX + 20) {
         ctx.fillStyle = '#e3b778';
         ctx.beginPath();
@@ -273,7 +277,7 @@
     ctx.font = '700 20px "Hiragino Maru Gothic ProN", "BIZ UDPGothic", sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(stick.points, W - 16, y - 31);
+    ctx.fillText(`+${stick.bonus}`, W - 16, y - 31);
   }
 
   function drawSplat(fx) {
@@ -282,7 +286,8 @@
     ctx.strokeStyle = INK;
     ctx.lineWidth = 2.5;
     ctx.beginPath();
-    ctx.ellipse(fx.x, floorY + 14, 34, 9, 0, 0, Math.PI * 2);
+    const { scale } = L.SIZES[fx.size];
+    ctx.ellipse(fx.x, floorY + 14, 34 * scale, 9 * scale, 0, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
     ctx.globalAlpha = 1;
@@ -297,7 +302,7 @@
     ctx.lineJoin = 'round';
     ctx.strokeStyle = INK;
     ctx.fillStyle = STICK_COLORS[fx.index];
-    const y = fx.y - 38 - fx.age * 40;
+    const y = fx.y - 14 - 24 * L.SIZES[fx.size].scale - fx.age * 40;
     ctx.strokeText(`+${fx.points}`, fx.x, y);
     ctx.fillText(`+${fx.points}`, fx.x, y);
     ctx.globalAlpha = 1;
@@ -311,7 +316,7 @@
     ctx.setTransform(scale, 0, 0, scale, dx * scale, 0);
     drawRoom();
     for (const fx of effects) if (fx.type === 'drop') drawSplat(fx);
-    if (game) for (const p of game.poops) drawPoop(p.x, p.y, false);
+    if (game) for (const p of game.poops) drawPoop(p, false);
     (game ? game.sticks : idleSticks).forEach(drawStick);
     for (const fx of effects) if (fx.type === 'hit') drawPoints(fx);
   }
